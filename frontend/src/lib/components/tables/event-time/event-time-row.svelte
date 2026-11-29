@@ -23,7 +23,7 @@
       {#if eventTimes.get(stage.id)?.get(transponder)?.best != undefined}
         {getDurationStringFromStageTime(eventTimes.get(stage.id)?.get(transponder)?.best as RecordModel)}
       {:else if eventTimes.get(stage.id)?.get(transponder)?.dnfTimeMs != undefined}
-        <p class="text-red-400">DNF {formatMsToString(eventTimes.get(stage.id)?.get(transponder)?.dnfTimeMs)}</p>
+        <p class="text-red-400">DNF +30s ({formatMsToString(eventTimes.get(stage.id)?.get(transponder)?.dnfTimeMs)})</p>
       {:else}
         -
       {/if}
