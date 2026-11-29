@@ -28,6 +28,8 @@ export function getDriverNameFromTransponder(eventTimes: SvelteMap<string /* Sta
       const name = getDriverName(stageTimes.get(transponder) as stageTime)
       if (name == undefined) {
         continue
+      } else {
+        return name
       }
     }
   }
