@@ -22,7 +22,7 @@ export function getDriverName (stageTime: stageTime): string | undefined {
   }
 }
 
-export function getDriverNameFromTransponder(eventTimes: SvelteMap<string /* Stage ID */, SvelteMap<string /* Transponder */, stageTime>>, transponder: string): string {
+export function getDriverNameFromTransponder(eventTimes: SvelteMap<string /* Stage ID */, SvelteMap<string /* Transponder */, stageTime>>, transponder: string): string | undefined {
   for (const stageTimes of eventTimes.values()) {
     if (stageTimes.has(transponder)) {
       return getDriverName(stageTimes.get(transponder) as stageTime)
@@ -105,19 +105,19 @@ export function getDurationStringFromStageTime (stageTime: RecordModel): string 
 export function getDiffToNextString (
   stageTimes: SvelteMap<string /* Transponder */, stageTime> | undefined,
   stageTime: stageTime,
-  position: number): string | undefined {
+  position: number): string {
   if (position == 1) {
     return "-"
   }
 
   if (stageTime.best == undefined) {
-    return
+    return "-"
   }
 
   const nextBestStageTime = stageTimes?.values().toArray()[position-2].best
 
   if (nextBestStageTime == undefined) {
-    return
+    return "-"
   }
 
   const thisTime = getDurationMsFromStageTime(stageTime.best)
@@ -143,19 +143,19 @@ export function getOverallDiffToNextString (
 export function getDiffToFirstString (
   stageTimes: SvelteMap<string /* Transponder */, stageTime> | undefined,
   stageTime: stageTime,
-  position: number): string | undefined {
+  position: number): string {
   if (position == 1) {
     return "-"
   }
 
   if (stageTime.best == undefined) {
-    return
+    return "-"
   }
   
   const FirstBestStageTime = stageTimes?.values().toArray()[0].best
 
   if (FirstBestStageTime == undefined) {
-    return
+    return "-"
   }
 
   const thisTime = getDurationMsFromStageTime(stageTime.best)

@@ -26,12 +26,20 @@
       <Badge variant="secondary">{getDifferentiator(stageTime)}</Badge>
     {/if}
   </Table.Cell>
-  {#if stageTime.best}
-    <Table.Cell>{getDurationStringFromStageTime(stageTime.best)}</Table.Cell>
-  {/if}
-  {#if stageTime.last}
-    <Table.Cell>{getDurationStringFromStageTime(stageTime.last)}</Table.Cell>
-  {/if}
+  <Table.Cell>
+    {#if stageTime.best}
+      {getDurationStringFromStageTime(stageTime.best)}
+    {:else}
+      -
+    {/if}
+  </Table.Cell>
+  <Table.Cell>
+    {#if stageTime.last}
+      {getDurationStringFromStageTime(stageTime.last)}
+    {:else}
+      -
+    {/if}
+  </Table.Cell>
   <Table.Cell>{getDiffToNextString(stageTimes, stageTime, position)}</Table.Cell>
   <Table.Cell>{getDiffToFirstString(stageTimes, stageTime, position)}</Table.Cell>
 </Table.Row>
