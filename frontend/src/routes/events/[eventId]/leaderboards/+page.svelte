@@ -158,15 +158,27 @@
     }
   }
 
+  function getAllParticipatingTransponder (): Set<string> {
+    let allTransponder = new Set<string>
+    for (const stageTimes of eventTimes.values()) {
+      for (const transponder of stageTimes.keys()) {
+        allTransponder.add(transponder)
+      }
+    }
+    return allTransponder
+  }
+
   function calculateOverallOrder () {
     let overallTimePerTransponder = new Map<string /* Transponder */, number /* Overall Time */>
 
     for (const stageTimes of eventTimes.values()) {
-      for (const transponderTime of stageTimes) {
+      for (const transponder of getAllParticipatingTransponder()) {
         let timeToAdd = 0
 
-        // If there is no best time we take the worst available time on the stage (for now)
-        if (transponderTime[1].best == undefined) {
+        if (stageTimes.has(transponder) && stageTimes.get(transponder)?.best != undefined) {
+          timeToAdd = getDurationMsFromStageTime(stageTimes.get(transponder)?.best as RecordModel)
+        } else {
+          // If there is no best time we take the worst available time on the stage +30s (simple solution for now. Number not shown in UI. Only for ordering.)
           for (const time of stageTimes.values()) {
             if (time.best == undefined) {
               continue
@@ -177,12 +189,13 @@
               timeToAdd = timeMs
             }
           }
-        } else {
-          timeToAdd = getDurationMsFromStageTime(transponderTime[1].best)
+          if (timeToAdd > 0) {
+            timeToAdd += 30000
+          }
         }
 
-        const currentTotal = overallTimePerTransponder.getOrInsert(transponderTime[0], 0)
-        overallTimePerTransponder.set(transponderTime[0], currentTotal + timeToAdd)
+        const currentTotal = overallTimePerTransponder.getOrInsert(transponder, 0)
+        overallTimePerTransponder.set(transponder, currentTotal + timeToAdd)
       }
     }
 
