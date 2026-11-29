@@ -94,7 +94,7 @@
       }
       const stageTimes = eventTimes.get(stage)
       if (stageTimes == undefined) {
-        return
+        continue
       }
 
       if (!stageTimes.has(transponder)) {
@@ -110,7 +110,7 @@
         continue
       }
 
-      const existingStageTimes = stageTimes.get(transponder) as stageTime
+      const existingStageTimes = { ...stageTimes.get(transponder) } as stageTime
 
       if (isStageTimeRunning(newStageTime)) {
         existingStageTimes.running = newStageTime
@@ -131,18 +131,19 @@
           }
         }
       }
+
+      stageTimes.set(transponder, existingStageTimes)
     }
 
     if (bestTimesChanged) {
       sortStageTimesByBest()
       calculateOverallOrder()
     }
-    console.log(eventTimes)
   }
 
   function sortStageTimesByBest () {
-    for (let stageTimes of eventTimes.values()) {
-      stageTimes = new SvelteMap(Array.from(stageTimes).sort((a, b) => {
+    for (let stageTimes of [ ...eventTimes ]) {
+      stageTimes[1] = new SvelteMap(Array.from(stageTimes[1]).sort((a, b) => {
       if (a[1].best != undefined && b[1].best != undefined) {
         return getDurationMsFromStageTime(a[1].best).valueOf() - getDurationMsFromStageTime(b[1].best).valueOf()
       } else if (a[1].best == undefined && b[1].best == undefined) {
@@ -153,6 +154,7 @@
         return 1
       }
     }))
+    eventTimes.set(stageTimes[0], stageTimes[1])
     }
   }
 
@@ -179,7 +181,7 @@
   }
 
   function deleteRecordFromEventTimes (stage: string, transponder: string, recordToDelete: RecordModel) {
-    const existingStageTime = eventTimes.get(stage)?.get(transponder)
+    const existingStageTime = { ...eventTimes.get(stage)?.get(transponder) } as stageTime
 
     if (existingStageTime == undefined) {
       return
@@ -205,6 +207,8 @@
       existingStageTime.running == undefined
     ) {
       eventTimes.get(stage)?.delete(transponder)
+    } else {
+      eventTimes.get(stage)?.set(transponder, existingStageTime)
     }
   }
 </script>
