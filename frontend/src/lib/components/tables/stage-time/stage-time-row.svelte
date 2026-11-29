@@ -2,7 +2,8 @@
   export interface stageTime {
     best: RecordModel | undefined,
     last: RecordModel | undefined,
-    running: RecordModel | undefined
+    running: RecordModel | undefined,
+    dnfTimeMs: number // Hack
   }
 </script>
 

@@ -192,6 +192,9 @@
           if (timeToAdd > 0) {
             timeToAdd += 30000
           }
+
+          // Storing it locally so we can hackily show it.
+          stageTimes.set(transponder, { dnfTimeMs: timeToAdd } as stageTime)
         }
 
         const currentTotal = overallTimePerTransponder.getOrInsert(transponder, 0)
