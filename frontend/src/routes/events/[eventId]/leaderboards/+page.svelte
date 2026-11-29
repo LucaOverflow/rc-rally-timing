@@ -163,13 +163,26 @@
 
     for (const stageTimes of eventTimes.values()) {
       for (const transponderTime of stageTimes) {
+        let timeToAdd = 0
+
+        // If there is no best time we take the worst available time on the stage (for now)
         if (transponderTime[1].best == undefined) {
-          continue
+          for (const time of stageTimes.values()) {
+            if (time.best == undefined) {
+              continue
+            }
+
+            const timeMs = getDurationMsFromStageTime(time.best)
+            if (timeMs > timeToAdd) {
+              timeToAdd = timeMs
+            }
+          }
+        } else {
+          timeToAdd = getDurationMsFromStageTime(transponderTime[1].best)
         }
 
         const currentTotal = overallTimePerTransponder.getOrInsert(transponderTime[0], 0)
-        const bestOnStage = getDurationMsFromStageTime(transponderTime[1].best)
-        overallTimePerTransponder.set(transponderTime[0], currentTotal + bestOnStage)
+        overallTimePerTransponder.set(transponderTime[0], currentTotal + timeToAdd)
       }
     }
 
