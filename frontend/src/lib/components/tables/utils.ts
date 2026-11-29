@@ -72,10 +72,10 @@ export function getDurationMsFromStageTime (stageTime: RecordModel): number {
 export function getOverallDurationMsFromEventTime (eventTimes: SvelteMap<string /* Stage ID */, SvelteMap<string /* Transponder */, stageTime>>, transponder: string): number {
   let totalMs = 0
   for (const stageTimes of eventTimes.values()) {
-    if (stageTimes.has(transponder)) {
-      if (stageTimes.get(transponder)?.best != undefined) {
-        totalMs += getDurationMsFromStageTime(stageTimes.get(transponder)?.best as RecordModel)
-      }
+    if (stageTimes.has(transponder) && stageTimes.get(transponder)?.best != undefined) {
+      totalMs += getDurationMsFromStageTime(stageTimes.get(transponder)?.best as RecordModel)
+    } else if (stageTimes.get(transponder)?.dnfTimeMs != undefined) {
+      totalMs += stageTimes.get(transponder)?.dnfTimeMs as number
     }
   }
   return totalMs
