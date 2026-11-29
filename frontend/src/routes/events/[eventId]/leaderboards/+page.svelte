@@ -1,8 +1,9 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import type { stageTime } from '$lib/components/stage-time/stage-time-row.svelte';
-  import { getDurationMsFromStageTime, isStageTimeRunning } from '$lib/components/stage-time/stage-time-row.svelte';
-  import * as StageTime from "$lib/components/stage-time"
+  import type { stageTime } from '$lib/components/tables/stage-time/stage-time-row.svelte';
+  import { getDurationMsFromStageTime, isStageTimeRunning } from '$lib/components/tables/utils'
+  import * as StageTime from "$lib/components/tables/stage-time"
+  import * as EventTime from "$lib/components/tables/event-time"
   import * as Tabs from "$lib/components/ui/tabs"
   import { pb } from '$lib/pb'
   import type { RecordModel } from 'pocketbase'
@@ -13,11 +14,12 @@
   let stages: RecordModel[] = $state([])
   let currentStageTab = $state('')
 
-  let stageTimes = $state(new SvelteMap<string /* Transponder */, stageTime>)
-  let currentStageTimesStage = ''
+  let eventTimes = $state(new SvelteMap<string /* Stage ID */, SvelteMap<string /* Transponder */, stageTime>>)
+  let overallOrder: string[] = $state([]) // Transponder ID
 
   onMount(() => {
     requestStages()
+    requestEventTimes()
   })
 
   function requestStages () {
@@ -50,52 +52,49 @@
     currentStageTab = 'all'
   }
 
-  $effect(() => {
-    if (currentStageTab != '') {
-      if (currentStageTab != currentStageTimesStage) {
-        currentStageTimesStage = currentStageTab
-        requestStageTimes()
-      }
-    }
-  })
-
-  function requestStageTimes () {
-    pb.collection("stage_times").unsubscribe()
-    stageTimes.clear()
-
-    const filter = currentStageTab == "all" ?
-      pb.filter("stage.event = {:event}", {"event": page.params.eventId}) :
-      pb.filter("stage = {:stage}", {"stage": currentStageTab})
+  function requestEventTimes () {
+    const filter = pb.filter("stage.event = {:event}", {"event": page.params.eventId}) 
 
     pb.collection("stage_times").getFullList({
       filter: filter,
       expand: "start, stop, penalties, start.transponder.owner"
     })
       .then((result) => {
-        parseStageTimes(result, "initialLoad")
+        parseEventTimes(result, "initialLoad")
       })
       .catch(() => {
-        toast.error("Couldn't request Stage Times")
+        toast.error("Couldn't request Event Times")
       })
     
     pb.collection("stage_times").subscribe("*", (newRecord) => {
-      parseStageTimes([newRecord.record], newRecord.action)
+      parseEventTimes([newRecord.record], newRecord.action)
     }, {
       filter: filter,
       expand: "start, stop, penalties, start.transponder.owner"
     })
       .catch(() => {
-        toast.error("Couldn't subscribe to Stage Times")
+        toast.error("Couldn't subscribe to Event Times")
       })
   }
 
-  function parseStageTimes (newStageTimes: RecordModel[], action: string) {
+  function parseEventTimes (newStageTimes: RecordModel[], action: string) {
+    let bestTimesChanged = false
     for (const newStageTime of newStageTimes) {
+      const stage: string = newStageTime.stage
       const transponder: string = newStageTime.expand?.start.transponder
 
       if (action == "delete") {
-        deleteRecordFromStageTime(transponder, newStageTime)
+        deleteRecordFromEventTimes(stage, transponder, newStageTime)
+        bestTimesChanged = true
         continue
+      }
+
+      if (!eventTimes.has(stage)) {
+        eventTimes.set(stage, new SvelteMap<string, stageTime>)
+      }
+      const stageTimes = eventTimes.get(stage)
+      if (stageTimes == undefined) {
+        return
       }
 
       if (!stageTimes.has(transponder)) {
@@ -106,6 +105,7 @@
             last: newStageTime,
             best: newStageTime
           } as stageTime)
+          bestTimesChanged = true
         }
         continue
       }
@@ -123,19 +123,26 @@
 
         if (existingStageTimes.best == undefined) {
           existingStageTimes.best = newStageTime
+          bestTimesChanged = true
         } else {
-          if (getDurationMsFromStageTime(newStageTime) < getDurationMsFromStageTime(existingStageTimes.best as RecordModel)) {
+          if (getDurationMsFromStageTime(newStageTime) < getDurationMsFromStageTime(existingStageTimes.best)) {
             existingStageTimes.best = newStageTime
+            bestTimesChanged = true
           }
         }
       }
     }
 
-    sortStageTimesByBest()
+    if (bestTimesChanged) {
+      sortStageTimesByBest()
+      calculateOverallOrder()
+    }
+    console.log(eventTimes)
   }
 
   function sortStageTimesByBest () {
-    stageTimes = new SvelteMap(Array.from(stageTimes).sort((a, b) => {
+    for (let stageTimes of eventTimes.values()) {
+      stageTimes = new SvelteMap(Array.from(stageTimes).sort((a, b) => {
       if (a[1].best != undefined && b[1].best != undefined) {
         return getDurationMsFromStageTime(a[1].best).valueOf() - getDurationMsFromStageTime(b[1].best).valueOf()
       } else if (a[1].best == undefined && b[1].best == undefined) {
@@ -146,10 +153,33 @@
         return 1
       }
     }))
+    }
   }
 
-  function deleteRecordFromStageTime (transponder: string, recordToDelete: RecordModel) {
-    const existingStageTime = stageTimes.get(transponder)
+  function calculateOverallOrder () {
+    let overallTimePerTransponder = new Map<string /* Transponder */, number /* Overall Time */>
+
+    for (const stageTimes of eventTimes.values()) {
+      for (const transponderTime of stageTimes) {
+        if (transponderTime[1].best == undefined) {
+          continue
+        }
+
+        const currentTotal = overallTimePerTransponder.getOrInsert(transponderTime[0], 0)
+        const bestOnStage = getDurationMsFromStageTime(transponderTime[1].best)
+        overallTimePerTransponder.set(transponderTime[0], currentTotal + bestOnStage)
+      }
+    }
+
+    overallTimePerTransponder = new Map(Array.from(overallTimePerTransponder).sort((a, b) => {
+      return a[1] - b[1]
+    }))
+
+    overallOrder = overallTimePerTransponder.keys().toArray()
+  }
+
+  function deleteRecordFromEventTimes (stage: string, transponder: string, recordToDelete: RecordModel) {
+    const existingStageTime = eventTimes.get(stage)?.get(transponder)
 
     if (existingStageTime == undefined) {
       return
@@ -174,7 +204,7 @@
       existingStageTime.last == undefined &&
       existingStageTime.running == undefined
     ) {
-      stageTimes.delete(transponder)  
+      eventTimes.get(stage)?.delete(transponder)
     }
   }
 </script>
@@ -191,15 +221,23 @@
             {stage.name}
           </Tabs.Trigger>
         {/each}
-        <!-- <Tabs.Trigger value="all">All</Tabs.Trigger> --> <!-- TODO Needs different Stage Time Table variant -->
+        <Tabs.Trigger value="all">All</Tabs.Trigger>
       </Tabs.List>
     {/if}
   </Tabs.Root>
   
-  <StageTime.Root>
-    {#each stageTimes, index}
-      <StageTime.Row position={index + 1} stageTimes={stageTimes} />
-    {/each}
-  </StageTime.Root>
+  {#if currentStageTab == "all"}
+    <EventTime.Root stages={stages}>
+      {#each overallOrder, index}
+        <EventTime.Row position={index + 1} overallOrder={overallOrder} eventTimes={eventTimes} stages={stages} />
+      {/each}
+    </EventTime.Root>
+  {:else}
+    <StageTime.Root>
+      {#each eventTimes.get(currentStageTab), index}
+        <StageTime.Row position={index + 1} stageTimes={eventTimes.get(currentStageTab)} />
+      {/each}
+    </StageTime.Root>
+  {/if}
 
 </div>
